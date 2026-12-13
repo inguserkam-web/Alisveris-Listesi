@@ -27,6 +27,7 @@ const sayi = (v) => {
   return isFinite(n) ? n : 0;
 };
 const sayiYaz = (n) => n ? String(Math.round(n * 100) / 100).replace(".", ",") : "";
+const miktarYaz = (n) => n ? String(Math.round(n * 1000) / 1000).replace(".", ",") : "";
 const sn = (t) => t?.seconds ? t.seconds * 1000 : (typeof t === "number" ? t : 0);
 const tarihYaz = (t) => sn(t) ? new Date(sn(t)).toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" }) : "";
 const kisaTarih = (t) => sn(t) ? new Date(sn(t)).toLocaleDateString("tr-TR", { day: "numeric", month: "short" }) : "";
@@ -40,7 +41,7 @@ const MAGAZA_TURLERI = { market: "Market", pazar: "Pazar", firin: "Fırın", kas
 // ---------- Hazır katalog ----------
 // Katalog sürümü artınca eksik kategori ve ürünler mevcut veritabanına da bir kez eklenir.
 const KATALOG_SURUMU = 2;
-const SURUM = "6";
+const SURUM = "7";
 const VARSAYILAN_KATEGORILER = [
   ["meyve-sebze", "Meyve - Sebze", 0], ["et", "Et - Tavuk - Balık", 1], ["sut", "Süt - Kahvaltılık", 2],
   ["temel", "Temel Gıda", 3], ["baharat", "Baharat - Sos", 3.5], ["unlu", "Unlu Mamul", 4], ["icecek", "İçecek", 5],
@@ -349,7 +350,7 @@ function cizListe(l) {
     <div class="kart satir ${k.alindi ? "alindi" : ""}">
       <input type="checkbox" class="kutu" data-k="${esc(k.id)}" ${k.alindi ? "checked" : ""} ${bitti ? "disabled" : ""}>
       <div class="esnek kalem" data-k="${esc(k.id)}">
-        <div class="ad kalin">${esc(k.ad)} <span class="soluk">${esc(sayiYaz(sayi(k.adet) || 1))} ${esc(k.birim || "adet")}</span></div>
+        <div class="ad kalin">${esc(k.ad)} <span class="soluk">${esc(miktarYaz(sayi(k.adet) || 1))} ${esc(k.birim || "adet")}</span></div>
         ${k.not ? `<div class="soluk">${esc(k.not)}</div>` : ""}
         ${k.alindi && sayi(k.fiyat) ? `<div class="soluk">${para.format(sayi(k.fiyat))} / ${esc(k.birim || "adet")}</div>` : ""}
       </div>
@@ -482,7 +483,7 @@ function kalemPenceresi(l, k, alinacak = false) {
   pencere(`
     <h3>${esc(k.ad)}</h3>
     <div class="satir">
-      <div class="esnek"><label>Miktar</label><input id="adet" inputmode="decimal" value="${esc(sayiYaz(sayi(k.adet) || 1))}"></div>
+      <div class="esnek"><label>Miktar</label><input id="adet" inputmode="decimal" value="${esc(miktarYaz(sayi(k.adet) || 1))}"></div>
       <div class="esnek"><label>Birim</label><select id="birim">${BIRIMLER.map((b) => `<option ${b === (k.birim || "adet") ? "selected" : ""}>${b}</option>`).join("")}</select></div>
     </div>
     <label>Birim fiyat (₺)</label><input id="fiyat" inputmode="decimal" value="${esc(sayiYaz(onerilen))}" placeholder="0,00">
@@ -576,12 +577,15 @@ SADECE şu JSON'u döndür:
 {"okunabildi": true|false, "magaza": "işyeri adı (ör. BİM, A101, Migros) ya da null", "tarih": "YYYY-AA-GG ya da null",
  "toplam": fişin genel toplamı (sayı), "odeme": "nakit"|"banka"|"kredi"|null,
  "urunler": [{"fisAdi": "fişte yazan ad", "urunId": "katalogdaki eşleşen id ya da null", "yeniAd": "katalogda yoksa sade Türkçe ürün adı (marka ve gramaj olmadan, ör. Süzme yoğurt)",
-   "kategoriId": "yeni ürünse kategori id", "miktar": sayı, "birim": "adet|kg|gr|lt|paket|kutu|demet", "tutar": o satırın ödenen tutarı (sayı)}]}
+   "kategoriId": "yeni ürünse kategori id", "miktar": sayı, "birim": "adet|kg|gr|lt|paket|kutu|demet", "tutar": o satırın ödenen tutarı (sayı),
+   "emin": true|false (ad, miktar ya da tutar silik/okunaksızsa false)}],
+ "okunamayanSatirlar": [{"metin": "fişte görebildiğin kısmi yazı", "tutar": sayı ya da null}]}
 Kurallar:
 - Türkçe yazımda 1.234,56 = 1234.56. Tartılı ürünlerde miktar kg cinsinden (ör. 0,754 KG → 0.754, birim kg).
 - "2 X 12,50" gibi satırlarda miktar 2'dir. İndirim satırlarını ayrı ürün yapma; indirimi ilgili ürünün tutarından düş.
 - KDV, TOPKDV, ara toplam, para üstü, nakit/kart satırları ürün değildir. Poşet ürün sayılır.
 - Ürün katalogdakiyle aynı şeyse (marka/gramaj farkı önemsiz, ör. "PINAR SUT 1L" → Süt) urunId ver. Değilse urunId null, yeniAd ve kategoriId doldur.
+- Okuyamadığın, yırtık ya da silik ürün satırlarını tahmin etme; "okunamayanSatirlar" içine yaz.
 - odeme: "KREDİ KARTI" → kredi, "BANKA KARTI"/"DEBİT" → banka, "NAKİT" → nakit, belli değilse null.
 Kategoriler: ${kats}
 Katalog (id|ad):
@@ -603,34 +607,120 @@ function fisOnayPenceresi(l, v, urunler) {
     const tutar = Math.round(sayi(x.tutar) * 100) / 100;
     const birim = BIRIMLER.includes(x.birim) ? x.birim : (u?.birim || "adet");
     const kategoriId = u?.kategoriId || (veri.urunKategorileri.some((k) => k.id === x.kategoriId) ? x.kategoriId : "diger");
-    return { n, u, ad, miktar, birim, tutar, kategoriId, fisAdi: x.fisAdi || "" };
+    const emin = x.emin !== false && tutar > 0;
+    return { n, u, ad, ilkAd: ad, miktar, birim, tutar, kategoriId, fisAdi: x.fisAdi || "", emin };
   });
-  const okunan = satirlar.reduce((t, x) => t + x.tutar, 0);
+  // Elle girilmiş kalemlerle karşılaştır
+  const guncelListe = l ? (veri.alisveris.find((y) => y.id === l.id) || l) : null;
+  const mevcut = guncelListe ? kalemListesi(guncelListe) : [];
+  const kullanildi = new Set();
+  for (const x of satirlar) {
+    const k = mevcut.find((k) => !kullanildi.has(k.id) && (x.u ? k.urunId === x.u.id : false) && k.alindi)
+      || mevcut.find((k) => !kullanildi.has(k.id) && ((x.u && k.urunId === x.u.id) || kucuk(k.ad) === kucuk(x.ad)));
+    if (!k) continue;
+    kullanildi.add(k.id);
+    x.eslesen = k;
+    if (k.alindi && sayi(k.fiyat)) {
+      const eskiTutar = Math.round(kalemTutari(k) * 100) / 100;
+      if (Math.abs(eskiTutar - x.tutar) > 0.01 || Math.abs((sayi(k.adet) || 1) - x.miktar) > 0.001) x.fark = { tutar: eskiTutar, adet: sayi(k.adet) || 1, birim: k.birim || "adet" };
+      else x.ayni = true;
+    }
+  }
+  const fisteYok = mevcut.filter((k) => k.alindi && !kullanildi.has(k.id));
+  // Fişten yeni alışverişte: aynı gün aynı yerden elle girilmiş bir liste var mı?
+  const fisGunu = /^\d{4}-\d{2}-\d{2}$/.test(v.tarih || "") ? v.tarih : "";
+  const gunu = (t) => { const d = new Date(sn(t)); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  const benzerListe = !l && fisGunu ? veri.alisveris.find((x) => (gunu(x.bitis) === fisGunu || gunu(x.olusturma) === fisGunu)
+    && (magazaBul(v.magaza)?.id ? x.magazaId === magazaBul(v.magaza).id : true) && kalemListesi(x).length) : null;
+  const okunamayan = (Array.isArray(v.okunamayanSatirlar) ? v.okunamayanSatirlar : []).filter((x) => x && (x.metin || x.tutar));
   const fisToplam = sayi(v.toplam);
-  const fark = fisToplam && Math.abs(fisToplam - okunan) > 0.05;
   const bulunan = magazaBul(v.magaza);
+  const supheliSayi = satirlar.filter((x) => !x.emin).length;
   pencere(`
     <h3>Fişten okunanlar</h3>
-    <div class="soluk">İstemediğiniz satırın işaretini kaldırın. Eklenen ürünler "alındı" olarak işaretlenir.</div>
-    <div class="kart tablo" style="margin-top:10px;padding:4px 12px;box-shadow:none;border:1px solid var(--cizgi)">
+    <div class="soluk">Yanlış okunanı üzerine dokunup düzeltin, istemediğiniz satırın işaretini kaldırın. Eklenen ürünler "alındı" olarak işaretlenir.</div>
+    ${supheliSayi ? `<div class="uyari" style="margin-top:8px">${supheliSayi} satır tam okunamadı, sarı ile işaretli. Lütfen kontrol edin.</div>` : ""}
+    ${satirlar.some((x) => x.fark) ? `<div class="uyari" style="margin-top:8px"><b>${satirlar.filter((x) => x.fark).length} üründe elle girdiğinizle fiş farklı.</b> Mavi çerçeveli satırlarda hangisinin doğru olduğunu seçin.</div>` : ""}
+    ${benzerListe ? `<div class="uyari" style="margin-top:8px">Bu alışverişi daha önce elle girmiş olabilirsiniz: <b>${esc(benzerListe.ad)}</b> (${para.format(benzerListe.durum === "bitti" ? sayi(benzerListe.toplam) : listeToplami(benzerListe))}).
+      ${benzerListe.durum === "bitti" ? `<br>O alışveriş bitmiş. Karşılaştırmak isterseniz o alışverişi açıp ⋯ > Yeniden aç deyin, sonra fişi oradan okutun.`
+        : `<button class="ikincil tam" id="karsilastir" style="margin-top:8px">Fişi “${esc(benzerListe.ad)}” listesiyle karşılaştır</button>`}</div>` : ""}
+    <div style="margin-top:10px">
       ${satirlar.map((x) => `
-        <label class="fis-satir" style="margin:0;color:inherit;font-size:15px">
-          <input type="checkbox" class="kutu" data-n="${x.n}" checked>
-          <span class="esnek"><b>${esc(x.ad)}</b>${x.u ? "" : ` <span class="rozet">yeni ürün</span>`}
-            <br><span class="soluk">${esc(sayiYaz(x.miktar))} ${esc(x.birim)}${x.fisAdi && kucuk(x.fisAdi) !== kucuk(x.ad) ? " · " + esc(x.fisAdi) : ""}</span></span>
-          <span class="tutar">${para.format(x.tutar)}</span>
-        </label>`).join("")}
+        <div class="fis-kalem ${x.emin ? "" : "supheli"} ${x.fark ? "farkli" : ""}" data-n="${x.n}">
+          ${x.fark ? `<div class="fark-kutu">
+            <div><b>Elle girdiğiniz:</b> ${esc(miktarYaz(x.fark.adet))} ${esc(x.fark.birim)} · ${para.format(x.fark.tutar)}</div>
+            <div><b>Fişte:</b> ${esc(miktarYaz(x.miktar))} ${esc(x.birim)} · ${para.format(x.tutar)}</div>
+            <div class="secenekler" style="margin-top:8px"><button data-fark="${x.n}" data-v="fis">Fiştekini kullan</button><button data-fark="${x.n}" data-v="koru">Benimkini koru</button></div>
+          </div>` : ""}
+          ${x.ayni ? `<div class="soluk" style="font-size:13px;margin-bottom:6px">✓ Listede zaten aynı şekilde var, tekrar eklenmeyecek.</div>` : ""}
+          <div class="satir">
+            <input type="checkbox" class="kutu" data-sec="${x.n}" ${x.ayni ? "" : "checked"}>
+            <input class="esnek fk-ad" value="${esc(x.ad)}" aria-label="Ürün adı">
+          </div>
+          <div class="satir" style="margin-top:6px">
+            <input class="fk-miktar" inputmode="decimal" value="${esc(miktarYaz(x.miktar))}" style="width:72px" aria-label="Miktar">
+            <select class="fk-birim" style="width:92px">${BIRIMLER.map((b) => `<option ${b === x.birim ? "selected" : ""}>${b}</option>`).join("")}</select>
+            <input class="esnek fk-tutar" inputmode="decimal" value="${esc(sayiYaz(x.tutar))}" placeholder="Tutar ₺" aria-label="Tutar" style="text-align:right">
+          </div>
+          <div class="soluk" style="font-size:13px;margin-top:4px">${x.u ? "" : `<span class="rozet">yeni ürün</span> `}${x.fisAdi ? "Fişte: " + esc(x.fisAdi) : ""}${x.emin ? "" : " · ⚠ tam okunamadı"}</div>
+        </div>`).join("")}
     </div>
-    <div class="satir" style="margin-top:10px"><span class="esnek soluk">Okunan ürünlerin toplamı</span><b class="tutar">${para.format(okunan)}</b></div>
+    ${fisteYok.length ? `<div class="uyari">Listede "alındı" ama fişte bulunamayan: ${fisteYok.map((k) => `<b>${esc(k.ad)}</b> (${para.format(kalemTutari(k))})`).join(", ")}.
+      Başka yerden almadıysanız fişte farklı adla yazıyor ya da okunamamış olabilir; listede kalırlar.</div>` : ""}
+    ${okunamayan.length ? `<div class="uyari">Fişte okunamayan ${okunamayan.length} satır var:<br>${okunamayan.map((x) =>
+      `• ${esc(x.metin || "?")}${sayi(x.tutar) ? " — " + para.format(sayi(x.tutar)) : ""}`).join("<br>")}<br>Bunları listeye ekledikten sonra + ile elle ekleyebilirsiniz.</div>` : ""}
+    <div class="satir" style="margin-top:10px"><span class="esnek soluk">Seçili ürünlerin toplamı</span><b class="tutar" id="okunan-toplam"></b></div>
     ${fisToplam ? `<div class="satir"><span class="esnek soluk">Fişin toplamı</span><b class="tutar">${para.format(fisToplam)}</b></div>` : ""}
-    ${fark ? `<div class="uyari" style="margin-top:8px">Toplamlar tutmuyor. Bir satır eksik ya da yanlış okunmuş olabilir; ekledikten sonra ürüne dokunup düzeltebilirsiniz.</div>` : ""}
+    <div class="uyari" id="fark-uyari" style="margin-top:8px;display:none"></div>
     <label>Nereden</label>
     ${magazaSec("magaza", bulunan?.id || l?.magazaId || "", "Seçin…")}
     ${!bulunan && v.magaza ? `<input id="yeni-magaza" value="${esc(v.magaza)}" style="margin-top:8px"><div class="soluk" style="margin-top:4px">Listede yok; bu adla yeni yer olarak eklenecek. İstemezseniz silin.</div>` : ""}
     <div class="dugmeler"><button class="ikincil" data-kapat>Vazgeç</button><button id="tamam">${l ? "Listeye ekle" : "Alışverişi oluştur"}</button></div>`,
   (p, kapat) => {
+    // Düzenlenen değerleri satırlara aktar, toplamı yeniden hesapla
+    const oku = () => {
+      for (const x of satirlar) {
+        const el = p.querySelector(`.fis-kalem[data-n="${x.n}"]`);
+        const yeniAd = el.querySelector(".fk-ad").value.trim() || x.ilkAd;
+        if (yeniAd !== x.ilkAd && x.u && kucuk(yeniAd) !== kucuk(x.u.ad)) x.u = veri.urunler.find((u) => kucuk(u.ad) === kucuk(yeniAd)) || null;
+        if (yeniAd !== x.ad && !x.u) x.u = veri.urunler.find((u) => kucuk(u.ad) === kucuk(yeniAd)) || null;
+        x.ad = yeniAd;
+        x.miktar = sayi(el.querySelector(".fk-miktar").value) || 1;
+        x.birim = el.querySelector(".fk-birim").value;
+        x.tutar = Math.round(sayi(el.querySelector(".fk-tutar").value) * 100) / 100;
+        x.secili = el.querySelector("[data-sec]").checked;
+        el.style.opacity = x.secili ? "1" : ".45";
+      }
+      const t = satirlar.filter((x) => x.secili).reduce((a, x) => a + x.tutar, 0);
+      p.querySelector("#okunan-toplam").textContent = para.format(t);
+      const fu = p.querySelector("#fark-uyari");
+      if (fisToplam && Math.abs(fisToplam - t) > 0.05) {
+        fu.style.display = "block";
+        fu.textContent = `Fiş toplamıyla ${para.format(Math.abs(fisToplam - t))} fark var. ${fisToplam > t ? "Eksik ya da okunamayan bir satır olabilir." : "Fazladan ya da yanlış okunan bir satır olabilir."}`;
+      } else fu.style.display = "none";
+    };
+    p.querySelectorAll("[data-fark]").forEach((b) => b.onclick = () => {
+      const x = satirlar.find((y) => y.n === +b.dataset.fark);
+      x.secim = b.dataset.v;
+      p.querySelectorAll(`[data-fark="${x.n}"]`).forEach((y) => y.classList.toggle("secili", y === b));
+      const el = b.closest(".fis-kalem"); el.classList.remove("farkli");
+      el.querySelector("[data-sec]").checked = x.secim === "fis"; oku();
+    });
+    const ks = p.querySelector("#karsilastir");
+    if (ks) ks.onclick = () => { kapat(); fisOnayPenceresi(benzerListe, v, urunler); };
+    p.querySelectorAll(".fis-kalem input, .fis-kalem select").forEach((el) => {
+      el.addEventListener("input", oku); el.addEventListener("change", () => { el.closest(".fis-kalem").classList.remove("supheli"); oku(); });
+    });
+    oku();
     p.querySelector("#tamam").onclick = () => {
-      const secili = satirlar.filter((x) => p.querySelector(`[data-n="${x.n}"]`).checked);
+      oku();
+      const secimsiz = satirlar.filter((x) => x.fark && !x.secim);
+      if (secimsiz.length) {
+        alert(`Elle girdiğinizle fişin farklı olduğu ${secimsiz.length} ürün için “Fiştekini kullan” ya da “Benimkini koru” seçin: ${secimsiz.map((x) => x.ad).join(", ")}`);
+        p.querySelector(`.fis-kalem[data-n="${secimsiz[0].n}"]`).scrollIntoView({ behavior: "smooth", block: "center" });
+        return;
+      }
+      const secili = satirlar.filter((x) => x.secili && x.ad && !(x.fark && x.secim === "koru"));
       if (!secili.length) { kapat(); return; }
       let magazaId = p.querySelector("#magaza").value;
       const yeniAd = p.querySelector("#yeni-magaza")?.value.trim();
@@ -651,13 +741,11 @@ function fisOnayPenceresi(l, v, urunler) {
         x.u = { id: uref.id, ...yeni };
       }
       const guncel = l ? (veri.alisveris.find((y) => y.id === l.id) || l) : null;
-      const mevcut = guncel ? kalemListesi(guncel) : [];
-      const kullanilan = new Set();
       const kalemler = secili.map((x, i) => {
         const fiyat = Math.round(x.tutar / (x.miktar || 1) * 100) / 100;
-        // Listede bu ürün alınmamış olarak varsa onu "alındı" yap, yoksa yeni kalem ekle
-        const eski = mevcut.find((k) => !k.alindi && k.urunId === x.u.id && !kullanilan.has(k.id));
-        if (eski) { kullanilan.add(eski.id); return { ...eski, adet: x.miktar, birim: x.birim, fiyat, alindi: true }; }
+        // Listede bu ürün varsa (alınmamış ya da elle girilmiş) onu fişe göre güncelle, yoksa yeni kalem ekle
+        const eski = x.eslesen;
+        if (eski) return { ...eski, adet: x.miktar, birim: x.birim, fiyat, alindi: true };
         return { id: yeniId(), sira: Date.now() + i, urunId: x.u.id, ad: x.u.ad, kategoriId: x.u.kategoriId || x.kategoriId, birim: x.birim, adet: x.miktar, fiyat, alindi: true };
       });
       const ek = { fisOdeme: ["nakit", "banka", "kredi"].includes(v.odeme) ? v.odeme : "", fisToplam: sayi(v.toplam) || 0 };
