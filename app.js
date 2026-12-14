@@ -41,7 +41,7 @@ const MAGAZA_TURLERI = { market: "Market", pazar: "Pazar", firin: "Fırın", kas
 // ---------- Hazır katalog ----------
 // Katalog sürümü artınca eksik kategori ve ürünler mevcut veritabanına da bir kez eklenir.
 const KATALOG_SURUMU = 2;
-const SURUM = "7";
+const SURUM = "8";
 const VARSAYILAN_KATEGORILER = [
   ["meyve-sebze", "Meyve - Sebze", 0], ["et", "Et - Tavuk - Balık", 1], ["sut", "Süt - Kahvaltılık", 2],
   ["temel", "Temel Gıda", 3], ["baharat", "Baharat - Sos", 3.5], ["unlu", "Unlu Mamul", 4], ["icecek", "İçecek", 5],
